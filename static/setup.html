@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SearchBot — Set up admin</title>
+<link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+<header><h1>SearchBot</h1></header>
+<div class="center">
+  <form class="card" method="post" action="/setup">
+    <h2>Create admin account</h2>
+    <p class="hint" style="margin-top:0;">First-time setup. This account controls the indexing settings.</p>
+    <div class="field">
+      <label for="username">Username</label>
+      <input type="text" id="username" name="username" required autocomplete="username" />
+    </div>
+    <div class="field">
+      <label for="password">Password (min 6 chars)</label>
+      <input type="password" id="password" name="password" required minlength="6" autocomplete="new-password" />
+    </div>
+    <button type="submit" class="btn full">Create &amp; sign in</button>
+  </form>
+</div>
+</body>
+</html>

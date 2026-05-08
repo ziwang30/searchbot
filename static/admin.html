@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SearchBot — Admin</title>
+<link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+<header>
+  <h1>SearchBot — Admin <span class="pill" id="indexStat">0 chunks</span></h1>
+  <nav>
+    <a href="/">Chat</a>
+    <form method="post" action="/logout" style="display:inline;">
+      <button type="submit">Sign out</button>
+    </form>
+  </nav>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <h2>Website</h2>
+    <div class="row">
+      <input type="text" id="siteUrl" placeholder="https://example.com" />
+      <button class="btn" id="indexSiteBtn">Index</button>
+    </div>
+    <div class="status" id="siteStatus"></div>
+
+    <h2>Google Drive</h2>
+    <div class="row">
+      <button class="btn secondary full" id="connectDriveBtn">Connect Drive</button>
+    </div>
+    <div class="status" id="driveAuthStatus">Checking...</div>
+    <div class="row" style="margin-top:8px;">
+      <input type="text" id="folderId" placeholder="Drive folder ID" />
+      <button class="btn" id="indexDriveBtn">Index</button>
+    </div>
+    <div class="status" id="driveStatus"></div>
+
+    <h2>Indexed sources</h2>
+    <div id="sourcesList" class="status">Loading...</div>
+
+    <h2>Manage</h2>
+    <button class="btn secondary full" id="resetBtn">Clear all indexed data</button>
+  </aside>
+
+  <main style="padding:24px; overflow-y:auto;">
+    <h2 style="margin-top:0;">How this works</h2>
+    <p style="color:var(--muted); line-height:1.5;">
+      Index a website (crawled to depth 2, up to 50 pages) and / or a Google Drive folder
+      (Docs, Sheets, PDFs, .txt, .md). Then anyone can ask questions on the
+      <a href="/" style="color:#93c5fd;">Chat page</a> &mdash; only sources you've indexed are used.
+    </p>
+    <p style="color:var(--muted); line-height:1.5;">
+      Drive folder ID is the part after <code>/folders/</code> in the folder's URL.
+    </p>
+  </main>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: opts.body ? {'Content-Type':'application/json'} : {},
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (r.status === 401) { window.location.href = '/login'; return Promise.reject(new Error('Login required')); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
+
+async function refreshHealth() {
+  try {
+    const h = await api('/health');
+    $('indexStat').textContent = `${h.chunks} chunks`;
+    $('driveAuthStatus').textContent = h.drive_authenticated ? 'Connected' : 'Not connected';
+  } catch (e) {}
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function refreshSources() {
+  const el = $('sourcesList');
+  try {
+    const { sources } = await api('/sources');
+    if (!sources.length) { el.innerHTML = 'Nothing indexed yet.'; return; }
+    const ul = document.createElement('ul');
+    ul.className = 'src-list';
+    for (const s of sources) {
+      const li = document.createElement('li');
+      const meta = s.type === 'web'
+        ? `${s.pages} page${s.pages === 1 ? '' : 's'} &middot; ${s.count} chunks`
+        : `${s.count} chunks`;
+      li.innerHTML = `
+        <div class="src-info">
+          <div class="src-label"><span class="src-tag ${s.type}">${s.type}</span>${escapeHtml(s.label)}</div>
+          <div class="src-meta">${meta}</div>
+        </div>
+        <button class="x-btn" data-type="${s.type}" data-key="${escapeHtml(s.key)}">Remove</button>
+      `;
+      li.querySelector('.x-btn').onclick = async (ev) => {
+        const btn = ev.currentTarget;
+        if (!confirm(`Remove "${s.label}"?`)) return;
+        btn.disabled = true;
+        try {
+          await api('/sources/delete', {method:'POST', body:{type: btn.dataset.type, key: btn.dataset.key}});
+          await refreshSources();
+          await refreshHealth();
+        } catch (e) {
+          alert('Error: ' + e.message);
+          btn.disabled = false;
+        }
+      };
+      ul.appendChild(li);
+    }
+    el.innerHTML = '';
+    el.appendChild(ul);
+  } catch (e) {
+    el.textContent = 'Error: ' + e.message;
+  }
+}
+
+$('indexSiteBtn').onclick = async () => {
+  const url = $('siteUrl').value.trim();
+  if (!url) return;
+  $('indexSiteBtn').disabled = true;
+  $('siteStatus').textContent = 'Crawling...';
+  try {
+    const r = await api('/index/website', {method:'POST', body:{url}});
+    const replaced = r.replaced ? ` (replaced ${r.replaced} old chunks)` : '';
+    $('siteStatus').textContent = `Indexed ${r.pages} pages, ${r.chunks} chunks${replaced}`;
+    refreshHealth();
+    refreshSources();
+  } catch (e) {
+    $('siteStatus').textContent = 'Error: ' + e.message;
+  } finally {
+    $('indexSiteBtn').disabled = false;
+  }
+};
+
+$('connectDriveBtn').onclick = () => { window.location.href = '/drive/auth'; };
+
+$('indexDriveBtn').onclick = async () => {
+  const folder_id = $('folderId').value.trim();
+  if (!folder_id) return;
+  $('indexDriveBtn').disabled = true;
+  $('driveStatus').textContent = 'Reading folder...';
+  try {
+    const r = await api('/index/drive', {method:'POST', body:{folder_id}});
+    $('driveStatus').textContent = `Indexed ${r.indexed.length} files (${r.chunks} chunks)` +
+      (r.skipped.length ? `, skipped ${r.skipped.length}` : '');
+    refreshHealth();
+    refreshSources();
+  } catch (e) {
+    $('driveStatus').textContent = 'Error: ' + e.message;
+  } finally {
+    $('indexDriveBtn').disabled = false;
+  }
+};
+
+$('resetBtn').onclick = async () => {
+  if (!confirm('Clear all indexed data?')) return;
+  await api('/reset', {method:'POST'});
+  refreshHealth();
+  refreshSources();
+};
+
+if (new URLSearchParams(location.search).get('drive') === 'ok') {
+  $('driveStatus').textContent = 'Drive connected.';
+}
+
+refreshHealth();
+refreshSources();
+</script>
+</body>
+</html>

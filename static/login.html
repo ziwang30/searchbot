@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SearchBot — Sign in</title>
+<link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+<header><h1>SearchBot</h1><nav><a href="/">Chat</a></nav></header>
+<div class="center">
+  <form class="card" method="post" action="/login">
+    <h2>Sign in</h2>
+    <div class="error" id="err" style="display:none;">Invalid username or password.</div>
+    <div class="field">
+      <label for="username">Username</label>
+      <input type="text" id="username" name="username" required autocomplete="username" />
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password" required autocomplete="current-password" />
+    </div>
+    <button type="submit" class="btn full">Sign in</button>
+  </form>
+</div>
+<script>
+  if (new URLSearchParams(location.search).get('error')) {
+    document.getElementById('err').style.display = 'block';
+  }
+</script>
+</body>
+</html>

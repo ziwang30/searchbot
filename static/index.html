@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SearchBot</title>
+<link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+<header>
+  <h1>SearchBot <span class="pill" id="indexStat">0 chunks</span></h1>
+  <nav><a href="/admin">Admin</a></nav>
+</header>
+
+<main class="chat">
+  <div class="messages" id="messages">
+    <div class="msg bot">Hi! Ask me anything about the indexed sources.</div>
+  </div>
+  <form class="composer" id="composer">
+    <input type="text" id="q" placeholder="Ask a question..." autocomplete="off" />
+    <button type="submit" class="btn" id="sendBtn">Send</button>
+  </form>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: opts.body ? {'Content-Type':'application/json'} : {},
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
+
+function escapeAttr(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function addMessage(text, who, sources, gallery) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + who;
+  const body = document.createElement('div');
+  body.textContent = text;
+  div.appendChild(body);
+
+  if (gallery && gallery.length) {
+    const g = document.createElement('div');
+    g.className = 'gallery';
+    g.innerHTML = gallery.map(im => `
+      <a href="${escapeAttr(im.page || im.src)}" target="_blank" rel="noopener" title="${escapeAttr(im.alt || '')}">
+        <img loading="lazy" src="${escapeAttr(im.src)}" alt="${escapeAttr(im.alt || '')}" onerror="this.parentElement.style.display='none'" />
+      </a>
+    `).join('');
+    div.appendChild(g);
+  }
+
+  if (sources && sources.length) {
+    const s = document.createElement('div');
+    s.className = 'sources';
+    s.innerHTML = 'Sources: ' + sources.map(x => {
+      const label = x.source || '?';
+      if (x.type === 'web') return `[${x.n}] <a href="${escapeAttr(label)}" target="_blank" rel="noopener">${escapeAttr(label)}</a>`;
+      return `[${x.n}] ${escapeAttr(label)}`;
+    }).join(' &middot; ');
+    div.appendChild(s);
+  }
+  $('messages').appendChild(div);
+  $('messages').scrollTop = $('messages').scrollHeight;
+}
+
+async function refreshHealth() {
+  try {
+    const h = await api('/health');
+    $('indexStat').textContent = `${h.chunks} chunks`;
+  } catch (e) {}
+}
+
+$('composer').onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if (!q) return;
+  addMessage(q, 'user');
+  $('q').value = '';
+  $('sendBtn').disabled = true;
+  const thinking = document.createElement('div');
+  thinking.className = 'msg bot';
+  thinking.textContent = 'Thinking...';
+  $('messages').appendChild(thinking);
+  try {
+    const r = await api('/chat', {method:'POST', body:{question:q}});
+    thinking.remove();
+    addMessage(r.answer, 'bot', r.sources, r.images);
+  } catch (e) {
+    thinking.remove();
+    addMessage('Error: ' + e.message, 'bot');
+  } finally {
+    $('sendBtn').disabled = false;
+  }
+};
+
+refreshHealth();
+</script>
+</body>
+</html>

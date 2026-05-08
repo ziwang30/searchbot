@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+data/chroma/
+data/google/token.json
+data/google/credentials.json
+data/admin.json
+data/images.json
+.DS_Store
